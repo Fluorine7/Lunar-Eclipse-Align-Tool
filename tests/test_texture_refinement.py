@@ -155,7 +155,7 @@ class TextureRefinementTests(unittest.TestCase):
             source, output = root / 'input', root / 'output'
             source.mkdir()
             reference = np.round(self.ref * 300).astype(np.uint16)
-            target = move(reference, 22.35, -21.7)
+            target = move(reference, 20.35, -20.3)
             cv2.imwrite(str(source / 'ref.tif'), reference)
             cv2.imwrite(str(source / 'target.tif'), target)
             cv2.imwrite(str(source / 'flat.tif'), np.full_like(reference, 10000))
@@ -171,7 +171,8 @@ class TextureRefinementTests(unittest.TestCase):
             self.assertIsNotNone(report)
             records = {r['file']: r for r in report['frames']}
             self.assertTrue(records['target.tif']['texture_refinement']['accepted'])
-            np.testing.assert_allclose(records['target.tif']['shift'], [-22.35, 21.7], atol=.15)
+            np.testing.assert_allclose(records['target.tif']['shift'], [-20.35, 20.3], atol=.15)
+            np.testing.assert_array_equal(records['target.tif']['limb_shift'], [-20, 20])
             self.assertEqual(records['flat.tif']['status'], 'saved')
             self.assertFalse(records['flat.tif']['texture_refinement']['accepted'])
             np.testing.assert_array_equal(records['flat.tif']['shift'], [-20, 20])
@@ -182,7 +183,9 @@ class TextureRefinementTests(unittest.TestCase):
                                       (640, 640), flags=cv2.INTER_LANCZOS4)
             np.testing.assert_array_equal(written, expected)
             disk_report = json.loads((output / 'alignment-report.json').read_text())
-            self.assertEqual(disk_report['texture_algorithm'], 'texture-consensus-v2')
+            self.assertEqual(disk_report['texture_algorithm'], 'limb-guarded-ap-flow-v8')
+            self.assertNotIn('sphere_summary', disk_report)
+            self.assertNotIn('sphere', records['target.tif']['texture_refinement'])
             self.assertTrue(any('保留月缘结果' in str(call) for call in log.call_args_list))
             self.assertTrue(any('旧实验选项' in str(call) for call in log.call_args_list))
 

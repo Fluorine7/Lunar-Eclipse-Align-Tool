@@ -35,9 +35,5 @@ def main():
     finally:
         force_garbage_collection()
 
-# Note: ROI refine is now translation-only (no rotation).
-# 结果输出/日志中应使用“平移对齐”，不再显示“θ=...”或“旋转”
-# 例如: print(f"Multi-ROI refine (Translation-only, inliers=..., roi=..., ...s)")
-
 if __name__ == "__main__":
     main()

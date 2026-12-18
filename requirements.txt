@@ -2,7 +2,7 @@
 opencv-python
 numpy
 pillow
-tifffile>=2024.0.0  # 16-bit TIFF output with embedded ICC profile
+tifffile>=2024.0.0  # TIFF output preserving pixel depth, ICC and capture EXIF
 psutil
 
 #打包

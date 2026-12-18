@@ -36,7 +36,7 @@ class PipelineRegressions(unittest.TestCase):
                                   ['模型圆心分歧'] if ellipse_target else []) if rescue else None
             detect = mock('analyze_lunar_frame', return_value=Analysis(target_fit, 'independent', {}, '无可靠月缘'))
             saved = []
-            mock("imwrite_with_exif", side_effect=lambda src, dst, image: saved.append(image.copy()) or True)
+            mock("imwrite_with_exif", side_effect=lambda src, dst, image, **kwargs: saved.append(image.copy()) or True)
             pipeline.align_moon_images_incremental(
                 "/input", "/output", (10, 30, 50, 20),
                 reference_image_path="/outside/same.tif",

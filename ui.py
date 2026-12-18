@@ -7,7 +7,7 @@ import threading, queue, time
 
 from utils_common import (
     VERSION, SYSTEM, DEFAULT_DEBUG_MODE, SUPPORTED_EXTS, UI_FONT, DEFAULT_FONT,
-    normalize_path, safe_join, imread_unicode, to_display_rgb,
+    normalize_path, imread_unicode, to_display_rgb,
     force_garbage_collection, log
 )
 
@@ -902,7 +902,7 @@ class UniversalLunarAlignApp:
         self._qr_photo = None  # cache QR image to avoid GC
         self._init_vars()
         self._create_main_layout(); self._create_path_widgets()
-        self._create_param_widgets(); self._create_imppg_widgets()
+        self._create_param_widgets(); self._create_ap_widgets()
         self._create_debug_widgets(); self._create_action_widgets()
         self._create_log_widgets(); self._set_initial_log_message()
         self.on_debug_mode_change()
@@ -932,6 +932,8 @@ class UniversalLunarAlignApp:
             "param2": tk.IntVar(value=30)
         }
         self.use_advanced_alignment = tk.BooleanVar(value=False)
+        self.correct_field_rotation = tk.BooleanVar(value=False)
+        self._suggested_output = None
         # 新增：强力降噪（仅用于检测/对齐，不影响输出）
         self.enable_strong_denoise = tk.BooleanVar(value=False)
         self.analysis_workers = tk.StringVar(value="自动")
@@ -946,8 +948,8 @@ class UniversalLunarAlignApp:
         params_container.columnconfigure(0, weight=2); params_container.columnconfigure(1, weight=1)
         self.param_frame = ttk.LabelFrame(params_container, text="2. 月面圆检测参数", padding=10)
         self.param_frame.grid(row=0, column=0, sticky="nsew", padx=(0,5))
-        self.imppg_frame = ttk.LabelFrame(params_container, text="3. 实验性月面纹理微调", padding=10)
-        self.imppg_frame.grid(row=0, column=1, sticky="nsew", padx=(5,0))
+        self.ap_frame = ttk.LabelFrame(params_container, text="3. 月心微调与输出方向", padding=10)
+        self.ap_frame.grid(row=0, column=1, sticky="nsew", padx=(5,0))
         self.debug_frame = ttk.LabelFrame(control, text="4. 预览与调试", padding=10)
         self.debug_frame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=5)
         self.action_frame = ttk.Frame(self.root, padding=(0,10))
@@ -999,19 +1001,19 @@ class UniversalLunarAlignApp:
         ttk.Label(f, text="逐帧独立；自动按 CPU/内存选择 1–2 路", font=(UI_FONT[0], UI_FONT[1]-2)).grid(
             row=6, column=0, columnspan=3, sticky="w", padx=5, pady=3)
 
-    def _create_imppg_widgets(self):
-        f = self.imppg_frame
-        ttk.Checkbutton(f, text="启用实验性月面纹理微调（仅平移）", variable=self.use_advanced_alignment,
-                        ).pack(fill="x", padx=5, pady=(0,10))
-        # 文案替换：算法帮助
-        algo_help = ("• 统一使用双尺度纹理匹配与相位残差校验\n"
-                     "• 多区域位移不一致、纹理不足时保留月缘结果\n"
-                     "• 每张图独立对照参考图，不沿用上一帧位置\n"
-                     "• 无法消除局部视宁形变；默认关闭，建议先小批量测试")
-        ttk.Label(f, text=algo_help, justify="left",
-                  font=(UI_FONT[0], UI_FONT[1]-2), foreground="darkgreen").pack(anchor="w", padx=5, pady=(5,10))
-        ttk.Label(f, text="⚠️ 实验性功能：默认关闭，不纳入常规对齐流程", font=(UI_FONT[0], UI_FONT[1]-1),
-                  foreground="orange", justify="center").pack(pady=5)
+    def _create_ap_widgets(self):
+        f = self.ap_frame
+        help_font = (UI_FONT[0], UI_FONT[1]-1)
+        ttk.Checkbutton(f, text="启用实验性月面纹理微调（AP）",
+                        variable=self.use_advanced_alignment).pack(anchor="w", padx=5)
+        ttk.Label(f, text="用月缘和光流核对月心位移。\n大角度场旋会在分析副本中临时补偿。",
+                  justify="left", font=help_font).pack(anchor="w", padx=8, pady=(3, 9))
+        ttk.Separator(f).pack(fill="x", padx=5, pady=(0, 8))
+        ttk.Checkbutton(f, text="校正场旋（将月面转到参考图方向）",
+                        variable=self.correct_field_rotation,
+                        command=self._suggest_output_folder).pack(anchor="w", padx=5)
+        ttk.Label(f, text="星野建议不勾选，保留原方向。\n特写可勾选，整张图旋转，边角可能留黑。\n角度不可靠时仅平移，并列入复查清单。",
+                  justify="left", font=help_font).pack(anchor="w", padx=8, pady=(3, 0))
 
     def _create_debug_widgets(self):
         f = self.debug_frame; f.columnconfigure(0, weight=1); f.columnconfigure(1, weight=1)
@@ -1094,9 +1096,10 @@ class UniversalLunarAlignApp:
                    "算法说明：\n"
                    "• 常规流程：霍夫初定位 + 连续圆/椭圆模型月缘精定位\n"
                    "• 每张目标图独立求圆心与浮动半径，不借用其他帧几何\n"
+                   "• 可靠拍摄时间用于排序与曝光分组，不参与几何定位\n"
                    "• 极暗月面会自动尝试背景校正与双通道环积分回退\n"
-                   "• 实验性月面纹理微调：默认关闭，不建议用于常规处理\n"
-                   "• 不进行图像缩放或旋转\n\n"
+                   "• AP 微调默认关闭，开启后可在分析副本中补偿场旋，只修正月心\n"
+                   "• 默认保留原方向。特写可独立勾选校正场旋，不缩放照片\n\n"
                    "使用建议：\n"
                    "• 使用预览工具准确估算半径范围\n"
                    "• 参数2（累加器阈值）是最关键的调整参数\n"
@@ -1110,8 +1113,16 @@ class UniversalLunarAlignApp:
         path = filedialog.askdirectory(title="选择输入文件夹")
         if path:
             path = normalize_path(path); self.input_var.set(path)
-            parent = os.path.dirname(path); name = os.path.basename(path)
-            self.output_var.set(safe_join(parent, f"{name}_aligned_V151b"))
+            self._suggest_output_folder(new_input=True)
+
+    def _suggest_output_folder(self, new_input=False):
+        path = self.input_var.get().strip()
+        current = self.output_var.get().strip()
+        if not path or (not new_input and current and current != self._suggested_output):
+            return
+        suffix = '_aligned_rotated_V151b' if self.correct_field_rotation.get() else '_aligned_V151b'
+        self._suggested_output = normalize_path(os.path.normpath(path) + suffix)
+        self.output_var.set(self._suggested_output)
 
     def select_output_folder(self):
         path = filedialog.askdirectory(title="选择输出文件夹")
@@ -1159,6 +1170,7 @@ class UniversalLunarAlignApp:
             messagebox.showerror("错误", "请指定输出文件夹。"); return
 
         use_advanced = self.use_advanced_alignment.get()
+        rotate = self.correct_field_rotation.get()
 
         ref_path = self.reference_image_var.get().strip() or None
         ref_path = normalize_path(ref_path) if ref_path else None
@@ -1182,9 +1194,10 @@ class UniversalLunarAlignApp:
         )
 
         self.log_box.config(state="normal"); self.log_box.delete(1.0, tk.END)
-        # 文案替换：按钮状态文本
+        status = "对齐月心并校正场旋..." if rotate else (
+            "圆心对齐中（含实验性纹理微调）..." if use_advanced else "圆心对齐中...")
         self.start_button.config(state="disabled",
-            text=("圆心对齐中（含实验性纹理微调）..." if use_advanced else "圆心对齐中..."))
+                                 text=status)
         pw = self.show_progress_window()
 
         def progress_callback(pct, status):
@@ -1203,6 +1216,7 @@ class UniversalLunarAlignApp:
                   self.on_alignment_complete, progress_callback, ref_path,
                   use_advanced),
             kwargs={"strong_denoise": bool(self.enable_strong_denoise.get()),
+                    "correct_field_rotation": rotate,
                     "workers": None if self.analysis_workers.get() == "自动" else int(self.analysis_workers.get())},
             daemon=True
         ).start()
