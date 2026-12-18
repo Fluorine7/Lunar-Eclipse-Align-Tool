@@ -3,8 +3,10 @@ import os, sys, platform, shutil, plistlib, subprocess
 from PyInstaller.__main__ import run
 from PyInstaller.utils.hooks import collect_data_files
 
-APP_NAME = "Lunar_Eclipse_Align_Tool_V151b"
-APP_VERSION = "1.5.1"
+from app_version import FILE_VERSION, NUMERIC_VERSION
+
+APP_NAME = f"Lunar_Eclipse_Align_Tool_{FILE_VERSION}"
+APP_VERSION = NUMERIC_VERSION
 ENTRY = "main.py"
 MACOS_MIN_VERSION = "14.0"
 BUNDLE_IDENTIFIER = "com.fluorine.lunar-eclipse-align-tool"

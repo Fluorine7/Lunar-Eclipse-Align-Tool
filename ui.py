@@ -5,6 +5,7 @@ from PIL import Image, ImageTk
 import cv2
 import threading, queue, time
 
+from app_version import FILE_VERSION
 from utils_common import (
     VERSION, SYSTEM, DEFAULT_DEBUG_MODE, SUPPORTED_EXTS, UI_FONT, DEFAULT_FONT,
     normalize_path, imread_unicode, to_display_rgb,
@@ -1120,7 +1121,8 @@ class UniversalLunarAlignApp:
         current = self.output_var.get().strip()
         if not path or (not new_input and current and current != self._suggested_output):
             return
-        suffix = '_aligned_rotated_V151b' if self.correct_field_rotation.get() else '_aligned_V151b'
+        prefix = '_aligned_rotated_' if self.correct_field_rotation.get() else '_aligned_'
+        suffix = prefix + FILE_VERSION
         self._suggested_output = normalize_path(os.path.normpath(path) + suffix)
         self.output_var.set(self._suggested_output)
 

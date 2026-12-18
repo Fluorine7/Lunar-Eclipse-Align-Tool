@@ -5,13 +5,14 @@ import cv2
 from PIL import Image
 import tkinter as tk
 
+from app_version import VERSION
+
 # ----------------- 系统/常量 -----------------
 SYSTEM = platform.system()
 IS_WINDOWS = SYSTEM == "Windows"
 IS_MACOS = SYSTEM == "Darwin"
 IS_LINUX = SYSTEM == "Linux"
 
-VERSION = "1.5.1-beta"
 DEFAULT_DEBUG_MODE = False
 DEFAULT_DEBUG_IMAGE_PATH = ""
 SUPPORTED_EXTS = {'.tif', '.tiff', '.bmp', '.png', '.jpg', '.jpeg'}
